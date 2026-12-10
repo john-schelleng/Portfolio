@@ -12,6 +12,19 @@
   const LI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1V21h-4v-4.95c0-1.18-.02-2.7-1.65-2.7-1.65 0-1.9 1.29-1.9 2.62V21h-4z"/></svg>';
   const FB = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.87.25-1.46 1.5-1.46H16.6V4.45A20 20 0 0 0 14.3 4.3c-2.3 0-3.8 1.4-3.8 3.95v2.25H8v3h2.5V21z"/></svg>';
   const MAIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zm2 2v.4l7 4.6 7-4.6V7zm0 2.8V17h14V9.8l-7 4.6z"/></svg>';
+  const PDF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6 2h8l6 6v14H6zm7 1.5V9h5.5zM8.5 12h7v1.5h-7zm0 3h7v1.5h-7zm0 3h5v1.5h-5z"/></svg>';
+  /* 3D model viewer (viewer.js brings it to life) */
+  const viewer = (m) => !m ? '' : `<figure class="v3d" data-stl="${esc(m.src)}">
+      <div class="v3d-stage"><p class="v3d-status">Loading model…</p></div>
+      <div class="v3d-bar"><figcaption><strong>${esc(m.title)}</strong>${m.caption ? ` <span>${esc(m.caption)}</span>` : ''}</figcaption>
+        <div class="v3d-tools" role="toolbar" aria-label="3D view controls">
+          <button type="button" data-act="spin" aria-pressed="true">Spin</button>
+          <button type="button" data-act="edges" aria-pressed="false">Edges</button>
+          <button type="button" data-act="reset">Reset view</button>
+          <button type="button" data-act="full">Full screen</button></div></div>
+      <p class="v3d-hint">Drag to rotate, scroll or pinch to zoom, right-drag to pan.</p></figure>`;
+  const docList = (d) => !d || !d.length ? '' : `<ul class="docs">${d.map(([t, f, info]) =>
+      `<li><a href="${esc(f)}" target="_blank" rel="noopener">${PDF}<span><strong>${esc(t)}</strong><small>${esc(info || '')}</small></span></a></li>`).join('')}</ul>`;
   const proj = (p) => Object.assign({}, p, TXT[p.slug] || {});
   const projects = S.projects.map(proj);
 
@@ -45,15 +58,37 @@
     const i = Math.max(0, projects.findIndex(p => p.slug === slug));
     const p = projects[i], prev = projects[i - 1], next = projects[i + 1];
     title = `${p.title} | ${S.name}`;
-    const photos = [p.cover].concat(p.gallery);
-    main = `<section class="hero"><img src="${full(p.cover)}" alt=""><div class="wrap" style="width:100%"><h1>${esc(p.title)}</h1></div></section>
-      <article class="wrap"><dl class="meta">${p.meta.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-      <div class="prose">${paras(p.body)}</div>
-      <h2 class="section-h">Photos</h2>
-      <div class="gallery" data-gallery>${photos.map((id, j) =>
-        `<a href="${full(id)}" style="--r:${ratio(id)}"><img src="${thumb(id)}" alt="${esc(p.title)} photo ${j + 1}" loading="lazy"></a>`).join('')}<span class="fill"></span></div>
-      <nav class="proj-nav" aria-label="Projects">${prev ? `<a href="project.html?p=${prev.slug}"><small>&#8249; Previous project</small>${esc(prev.title)}</a>` : '<span></span>'}
-      ${next ? `<a href="project.html?p=${next.slug}" style="text-align:right"><small>Next project &#8250;</small>${esc(next.title)}</a>` : ''}</nav></article>`;
+    const projNav = `<nav class="proj-nav" aria-label="Projects">${prev ? `<a href="project.html?p=${prev.slug}"><small>&#8249; Previous project</small>${esc(prev.title)}</a>` : '<span></span>'}
+      ${next ? `<a href="project.html?p=${next.slug}" style="text-align:right"><small>Next project &#8250;</small>${esc(next.title)}</a>` : ''}</nav>`;
+    /* Title + intro, cover beside a details panel, then text and photos side by side.
+       Photos beyond rowPhotos (or beyond the number of paragraphs) go in a photo grid at the end. */
+    const body = p.body || [], rest = body.slice(1), pics = p.gallery || [];
+    const n = Math.min(pics.length, rest.length, p.rowPhotos || Infinity) || 1;
+    const base = Math.floor(rest.length / n), extra = rest.length % n;
+    let rows = '', k = 0, modelDone = !p.model;
+    for (let c = 0; c < n; c++) {
+      const size = base + (c < extra ? 1 : 0), chunk = rest.slice(k, k + size); k += size;
+      const id = pics[c];
+      if (!chunk.length && !id) continue;
+      rows += `<section class="cs-row${c % 2 ? ' flip' : ''}${id ? '' : ' solo'}"${id ? ` style="--r:${ratio(id)}"` : ''}>
+        <div class="cs-text">${paras(chunk)}</div>
+        ${id ? `<a class="cs-pic" href="${full(id)}"><img src="${full(id)}"${wh(id)} alt="${esc(p.title)} photo ${c + 2}" loading="lazy"></a>` : ''}</section>`;
+      if (!modelDone && k >= (p.model.after || 1)) { rows += `<section class="cs-model">${viewer(p.model)}</section>`; modelDone = true; }
+    }
+    if (!modelDone) rows += `<section class="cs-model">${viewer(p.model)}</section>`;
+    const more = pics.slice(n);
+    main = `<article class="cs" data-gallery>
+      <header class="cs-head wrap"><a class="cs-back" href="portfolio.html">&#8249; All projects</a>
+        <h1>${esc(p.title)}</h1>${body[0] ? `<p class="cs-lede">${esc(body[0])}</p>` : ''}</header>
+      <section class="cs-intro wrap">
+        <a class="cs-cover" href="${full(p.cover)}"><img src="${full(p.cover)}"${wh(p.cover)} alt="${esc(p.title)}"></a>
+        <aside class="cs-facts"><dl>${p.meta.map(([kk, v]) => `<div><dt>${esc(kk)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+          ${p.docs ? `<h2>Documents</h2>${docList(p.docs)}` : ''}</aside></section>
+      <div class="cs-body wrap">${rows}
+      ${p.highlights ? `<ul class="cs-stats" aria-label="Results">${p.highlights.map(([v, l]) => `<li><b>${esc(v)}</b><span>${esc(l)}</span></li>`).join('')}</ul>` : ''}
+      ${more.length ? `<section class="cs-more"><h2 class="section-h">${esc(p.galleryTitle || 'More photos')}</h2><div class="gallery">${more.map((id, j) =>
+        `<a href="${full(id)}" style="--r:${ratio(id)}"><img src="${thumb(id)}" alt="${esc(p.title)} photo ${n + j + 2}" loading="lazy"></a>`).join('')}<span class="fill"></span></div></section>` : ''}
+      ${projNav}</div></article>`;
   } else if (page === 'contact') {
     title = `Contact | ${S.name}`;
     main = `<section class="photo-page"><div class="bg" style="background-image:url('${full(S.contactBg)}')"></div>
@@ -83,9 +118,10 @@
     [idx + 1, idx - 1].forEach(j => { new Image().src = items[(j + items.length) % items.length].getAttribute('href'); });
   };
   const close = () => { lb.classList.remove('open'); document.body.style.overflow = ''; if (last) last.focus(); };
+  const PIC = 'a[href$=".jpg"],a[href$=".png"]';   /* only photo links open the lightbox */
   document.querySelectorAll('[data-gallery]').forEach(g => g.addEventListener('click', e => {
-    const a = e.target.closest('a[href]'); if (!a) return;
-    e.preventDefault(); items = [...g.querySelectorAll('a[href]')]; last = a; show(items.indexOf(a));
+    const a = e.target.closest(PIC); if (!a) return;
+    e.preventDefault(); items = [...g.querySelectorAll(PIC)]; last = a; show(items.indexOf(a));
     lb.classList.add('open'); document.body.style.overflow = 'hidden'; lb.querySelector('.x').focus();
   }));
   lb.querySelector('.x').onclick = close;
